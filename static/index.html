@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HOTPURSUIT — Privacy-Preserving Cross-Bank Taint Pursuit</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230f172a'/><text x='16' y='21' text-anchor='middle' font-size='14' font-weight='bold' fill='%2338bdf8'>HP</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      background: #070b14;
+      color: #e2e8f0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    #cy {
+      width: 100%;
+      height: 100%;
+      min-height: 460px;
+      background: radial-gradient(circle at 50% 35%, #0f172a 0%, #070b14 75%);
+    }
+    .pulse-ring {
+      animation: pulseRing 1.6s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+    @keyframes pulseRing {
+      0% { opacity: 0.95; }
+      50% { opacity: 0.45; }
+      100% { opacity: 0.95; }
+    }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP HEADER + DESIGN PRINCIPLE + RACE PANEL -->
+  <header class="border-b border-slate-800 bg-slate-950/90 px-4 py-3">
+    <div class="max-w-[1800px] mx-auto flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="h-10 w-10 rounded-xl bg-gradient-to-br from-rose-500 via-amber-500 to-cyan-400 flex items-center justify-center font-black text-slate-950 text-lg shadow-lg shadow-rose-500/20">
+            HP
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-xl md:text-2xl font-extrabold tracking-tight text-white">HOTPURSUIT</h1>
+              <span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                Digital Arrest Scam · Synthetic Sim
+              </span>
+            </div>
+            <p class="text-xs md:text-sm text-amber-300/95 font-medium">
+              "Cryptography decides what is true. Deterministic rules decide what happens. ML only suggests where humans look."
+            </p>
+          </div>
+        </div>
+
+        <!-- LIVE RACE PANEL -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full lg:w-auto lg:min-w-[680px]">
+          <div id="race-manual-card" class="rounded-xl border border-slate-700/80 bg-slate-900/90 px-4 py-2.5 flex items-center justify-between gap-4">
+            <div>
+              <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Manual relay (baseline)</div>
+              <div id="race-manual-timer" class="text-lg md:text-xl font-bold text-slate-200 font-mono">
+                simulated —
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-[11px] uppercase tracking-wider text-slate-400">Funds held</div>
+              <div id="race-manual-pct" class="text-xl md:text-2xl font-black text-rose-400 font-mono">—%</div>
+            </div>
+          </div>
+
+          <div id="race-hp-card" class="rounded-xl border border-emerald-500/40 bg-emerald-950/30 px-4 py-2.5 flex items-center justify-between gap-4 shadow-lg shadow-emerald-950/30">
+            <div>
+              <div class="text-[11px] uppercase tracking-wider text-emerald-300 font-semibold">HOTPURSUIT (Capsule Rail)</div>
+              <div id="race-hp-timer" class="text-lg md:text-xl font-bold text-emerald-200 font-mono">
+                0 seconds
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-[11px] uppercase tracking-wider text-emerald-300">Funds held</div>
+              <div id="race-hp-pct" class="text-xl md:text-2xl font-black text-emerald-400 font-mono">0%</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- METRICS CARDS -->
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-2.5">
+        <div class="rounded-lg bg-slate-900/85 border border-slate-800 px-3 py-2">
+          <div class="text-[11px] text-slate-400 uppercase tracking-wide">Report → Final Hold</div>
+          <div id="metric-time" class="text-lg md:text-xl font-extrabold text-cyan-300 font-mono">—</div>
+          <div id="metric-time-sub" class="text-[11px] text-slate-500">vs manual baseline</div>
+        </div>
+        <div class="rounded-lg bg-slate-900/85 border border-slate-800 px-3 py-2">
+          <div class="text-[11px] text-slate-400 uppercase tracking-wide">Stolen Money Held</div>
+          <div id="metric-stolen-pct" class="text-lg md:text-xl font-extrabold text-emerald-400 font-mono">0.0%</div>
+          <div id="metric-stolen-amt" class="text-[11px] text-slate-400 font-mono">₹0 / ₹5,00,000</div>
+        </div>
+        <div class="rounded-lg bg-slate-900/85 border border-slate-800 px-3 py-2">
+          <div class="text-[11px] text-slate-400 uppercase tracking-wide">Innocent Funds Held</div>
+          <div id="metric-innocent" class="text-lg md:text-xl font-extrabold text-emerald-300 font-mono">₹0</div>
+          <div id="metric-innocent-sub" class="text-[11px] text-slate-400">Baseline blanket freeze: —</div>
+        </div>
+        <div class="rounded-lg bg-slate-900/85 border border-slate-800 px-3 py-2">
+          <div class="text-[11px] text-slate-400 uppercase tracking-wide">Exit Points Flagged</div>
+          <div id="metric-exits" class="text-lg md:text-xl font-extrabold text-amber-400 font-mono">0</div>
+          <div class="text-[11px] text-slate-500">ATM / Crypto off-ramps</div>
+        </div>
+        <div class="rounded-lg bg-slate-900/85 border border-slate-800 px-3 py-2">
+          <div class="text-[11px] text-slate-400 uppercase tracking-wide">Capsules Verified / Rejected</div>
+          <div id="metric-capsules" class="text-lg md:text-xl font-extrabold text-white font-mono">
+            <span class="text-emerald-400">0</span> / <span class="text-rose-400">0</span>
+          </div>
+          <div id="metric-rule-label" class="text-[11px] text-slate-400">Rule: HAIRCUT</div>
+        </div>
+      </div>
+
+      <!-- DEMO MODE BANNER -->
+      <div id="demo-banner" class="hidden rounded-lg border border-amber-500/40 bg-amber-950/40 px-4 py-2 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="inline-block h-2.5 w-2.5 rounded-full bg-amber-400 pulse-ring"></span>
+          <span id="demo-banner-text" class="text-sm font-semibold text-amber-200">Demo Mode active...</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="demo-timer-text" class="text-xs font-mono text-amber-300"></span>
+          <button id="btn-stop-demo" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-600">
+            Stop Demo
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN THREE-ZONE BODY -->
+  <main class="flex-1 max-w-[1800px] w-full mx-auto p-3 md:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:h-[680px]">
+
+    <!-- LEFT ZONE: CONTROL PANEL -->
+    <aside class="lg:col-span-3 flex flex-col gap-3">
+      <div class="rounded-xl border border-slate-800 bg-slate-900/80 p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Simulation Controls</h2>
+          <span id="sim-clock" class="text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-cyan-300">t = 0s</span>
+        </div>
+
+        <button id="btn-run-scam" class="w-full py-2.5 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 active:bg-sky-700 font-bold text-white text-sm md:text-base transition shadow-md shadow-sky-900/40 text-left flex items-center justify-between">
+          <span>1. Run Scam (layering)</span>
+          <span class="text-xs opacity-80 font-mono">t=0..110s</span>
+        </button>
+
+        <button id="btn-report-fraud" class="w-full py-2.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 font-bold text-white text-sm md:text-base transition shadow-md shadow-emerald-900/40 text-left flex items-center justify-between">
+          <span>2. Victim Reports Fraud</span>
+          <span class="text-xs opacity-80 font-mono">1930/I4C</span>
+        </button>
+
+        <!-- Taint Rule Toggle -->
+        <div class="rounded-lg bg-slate-950/70 border border-slate-800 p-2.5">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-semibold text-slate-300">Taint Rule</span>
+            <span class="text-[11px] text-slate-400">Deterministic</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btn-rule-haircut" class="py-1.5 px-2 rounded text-xs font-bold transition border">
+              HAIRCUT
+            </button>
+            <button id="btn-rule-fifo" class="py-1.5 px-2 rounded text-xs font-bold transition border">
+              FIFO
+            </button>
+          </div>
+        </div>
+
+        <!-- Manual Baseline -->
+        <div class="rounded-lg bg-slate-950/70 border border-slate-800 p-2.5 flex flex-col gap-2">
+          <button id="btn-run-baseline" class="w-full py-2 px-3 rounded-lg bg-slate-700 hover:bg-slate-600 font-bold text-slate-100 text-sm transition text-left">
+            Run Manual Process (baseline)
+          </button>
+          <div class="flex items-center justify-between text-xs text-slate-400">
+            <label for="input-hop-delay">Per-hop delay (sim min):</label>
+            <input id="input-hop-delay" type="number" min="5" max="240" value="60" class="w-16 px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200 font-mono text-right" />
+          </div>
+        </div>
+
+        <!-- Attacks -->
+        <div class="border-t border-slate-800 pt-2.5 flex flex-col gap-2">
+          <div class="text-xs font-bold uppercase tracking-wider text-rose-400">Adversarial Attack Demos</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-attack-rogue" class="py-2 px-2.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-700/60 text-rose-200 font-semibold text-xs transition">
+              Attack: Rogue Bank
+            </button>
+            <button id="btn-attack-replay" class="py-2 px-2.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-700/60 text-rose-200 font-semibold text-xs transition">
+              Attack: Replay
+            </button>
+            <button id="btn-attack-tamper" class="py-2 px-2.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-700/60 text-rose-200 font-semibold text-xs transition">
+              Attack: Tamper
+            </button>
+            <button id="btn-attack-expired" class="py-2 px-2.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-700/60 text-rose-200 font-semibold text-xs transition">
+              Attack: Expired
+            </button>
+          </div>
+        </div>
+
+        <!-- Demo Mode & Reset -->
+        <div class="border-t border-slate-800 pt-2.5 grid grid-cols-2 gap-2">
+          <button id="btn-demo-mode" class="py-2.5 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition shadow-md shadow-amber-500/20">
+            Demo Mode
+          </button>
+          <button id="btn-reset" class="py-2.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-sm transition">
+            Reset
+          </button>
+        </div>
+
+        <!-- Status Toast -->
+        <div id="status-toast" class="rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-slate-300 min-h-[44px] flex items-center">
+          Ready. Click "1. Run Scam (layering)" or "Demo Mode".
+        </div>
+      </div>
+
+      <!-- Optional Stretch: Private Beneficiary Pre-Check -->
+      <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-cyan-300">Private Beneficiary Pre-Check</h3>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">PSI Stand-in</span>
+        </div>
+        <p class="text-[11px] text-slate-400 leading-snug">
+          Has any other bank flagged this beneficiary? Queries SHA3-256 hashed ID; returns <b>ONLY a count</b> (simplified stand-in for ECDH-PSI-cardinality).
+        </p>
+        <div class="flex gap-2">
+          <select id="precheck-select" class="flex-1 rounded bg-slate-950 border border-slate-700 px-2 py-1.5 text-xs text-slate-200">
+            <option value="M1">Mule M1</option>
+            <option value="M2">Mule M2</option>
+            <option value="M3">Mule M3</option>
+            <option value="S">Shopkeeper S</option>
+            <option value="M5">Mule M5</option>
+            <option value="M6">Mule M6</option>
+            <option value="M7">Mule M7</option>
+          </select>
+          <button id="btn-precheck" class="px-3 py-1.5 rounded bg-cyan-700 hover:bg-cyan-600 text-xs font-bold text-white">
+            Query
+          </button>
+        </div>
+        <div id="precheck-result" class="text-xs font-mono text-slate-300 bg-slate-950/80 rounded px-2.5 py-1.5 border border-slate-800 hidden"></div>
+      </div>
+    </aside>
+
+    <!-- CENTER ZONE: CYTOSCAPE GRAPH -->
+    <section class="lg:col-span-5 rounded-xl border border-slate-800 bg-slate-900/70 flex flex-col overflow-hidden min-h-[540px] lg:h-full">
+      <div class="px-4 py-2.5 border-b border-slate-800 bg-slate-950/60 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-bold text-white">Cross-Bank Payment &amp; Capsule Pursuit Graph</h2>
+          <p class="text-[11px] text-slate-400">Each bank sees ONLY its own hop. Click any account node to inspect deterministic taint math.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-[11px]">
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>Bank A</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-violet-400"></span>Bank B</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Bank C</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Bank D</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>Bank E</span>
+          <span class="flex items-center gap-1 text-red-400 font-semibold">🔒 Held</span>
+          <span class="flex items-center gap-1 text-amber-300 font-semibold">⚠ Exit Lead</span>
+        </div>
+      </div>
+
+      <div class="relative flex-1">
+        <div id="cy"></div>
+        <div id="graph-overlay-badge" class="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-slate-950/85 border border-slate-800 px-3 py-1.5 text-xs text-slate-300">
+          Shopkeeper S retains free clean funds; mules are time-box held on tainted shares only.
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT ZONE: EXPLAIN / TRANSPARENCY LOG / SECURITY TABS -->
+    <section class="lg:col-span-4 rounded-xl border border-slate-800 bg-slate-900/80 flex flex-col overflow-hidden min-h-[540px] lg:h-full">
+      <div class="grid grid-cols-3 border-b border-slate-800 bg-slate-950/80">
+        <button data-tab="explain" class="tab-btn py-3 text-xs md:text-sm font-bold border-b-2 border-cyan-400 text-cyan-300 bg-slate-900/60">
+          Explain
+        </button>
+        <button data-tab="log" class="tab-btn py-3 text-xs md:text-sm font-bold border-b-2 border-transparent text-slate-400 hover:text-slate-200">
+          Transparency Log
+        </button>
+        <button data-tab="security" class="tab-btn py-3 text-xs md:text-sm font-bold border-b-2 border-transparent text-slate-400 hover:text-slate-200">
+          Security
+        </button>
+      </div>
+
+      <!-- TAB 1: EXPLAIN -->
+      <div id="tab-explain" class="tab-panel flex-1 overflow-y-auto p-4 flex flex-col gap-3">
+        <div id="explain-content" class="flex flex-col gap-3">
+          <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-4 text-sm text-slate-400">
+            Run the scam and report fraud, then click any held account (e.g. <b>M1</b>, <b>S</b>, <b>M2</b>, <b>M5</b>) on the graph or below to inspect the deterministic rule, lots, formula, and capsule chain.
+          </div>
+        </div>
+
+        <!-- Optional Stretch: Advisory Graph Suggestions -->
+        <div class="rounded-lg border border-indigo-500/30 bg-indigo-950/20 p-3 mt-auto">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">Graph Investigation Suggestions</span>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-200 font-semibold">Suggestion only, never triggers holds</span>
+          </div>
+          <div id="suggestions-list" class="text-xs text-slate-300 space-y-1.5 mt-2">
+            <div class="text-slate-500">Run scenario to compute heuristic analyst leads.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: TRANSPARENCY LOG -->
+      <div id="tab-log" class="tab-panel hidden flex-1 overflow-y-auto p-4 flex flex-col gap-3">
+        <div class="rounded-lg border border-slate-800 bg-slate-950/80 p-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Committed SHA-256 Merkle Root</span>
+            <span id="merkle-count" class="text-xs font-mono text-cyan-300">0 events</span>
+          </div>
+          <div id="merkle-root" class="mt-1 font-mono text-xs text-emerald-300 break-all bg-slate-900 rounded p-2 border border-slate-800">
+            (empty log)
+          </div>
+        </div>
+
+        <!-- Selected Entry Verification Box -->
+        <div id="merkle-verify-box" class="rounded-lg border border-slate-800 bg-slate-950/90 p-3 hidden">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-xs font-bold text-slate-200">Inclusion Proof Verification (#<span id="verify-entry-idx">0</span>)</span>
+            <span id="verify-badge" class="px-2.5 py-0.5 rounded text-xs font-black">VERIFIED</span>
+          </div>
+          <div id="verify-details" class="text-[11px] font-mono text-slate-300 space-y-1 break-all"></div>
+          <div class="mt-2.5 flex gap-2">
+            <button id="btn-reverify-entry" class="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-xs font-bold text-white">
+              Re-verify Proof
+            </button>
+            <button id="btn-tamper-entry" class="px-2.5 py-1 rounded bg-rose-700 hover:bg-rose-600 text-xs font-bold text-white">
+              Tamper with log entry
+            </button>
+          </div>
+        </div>
+
+        <div id="merkle-events" class="flex flex-col gap-2"></div>
+      </div>
+
+      <!-- TAB 3: SECURITY -->
+      <div id="tab-security" class="tab-panel hidden flex-1 overflow-y-auto p-4 flex flex-col gap-3">
+        <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">Bank Genesis Rate Limits (max 5 / sim hr)</h3>
+          <div id="rate-limits-grid" class="grid grid-cols-5 gap-1.5 text-center"></div>
+        </div>
+
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">Capsule Verification Checks (Latest First)</h3>
+          <div id="security-reports" class="flex flex-col gap-2.5">
+            <div class="text-xs text-slate-500">No capsules verified yet.</div>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-800 pt-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">Threat Model</h3>
+          <div id="threat-model-table" class="space-y-2"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER BADGES -->
+  <footer class="border-t border-slate-800 bg-slate-950/95 px-4 py-2.5">
+    <div class="max-w-[1800px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-700 text-slate-300 font-medium">
+          Simulation with synthetic data — No real bank data
+        </span>
+        <span id="footer-pqc-badge" class="px-2.5 py-1 rounded-md bg-amber-950/50 border border-amber-700/50 text-amber-300 font-mono">
+          PQC: simulated (Ed25519 only)
+        </span>
+        <span class="px-2.5 py-1 rounded-md bg-cyan-950/40 border border-cyan-800/50 text-cyan-300">
+          Plugs into core banking via lien/outflow APIs (Temenos-style)
+        </span>
+      </div>
+      <div class="text-slate-500">
+        HOTPURSUIT Prototype · Deterministic Financial Taint Relay
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // ---- Global State & Helpers ----
+    let appState = null;
+    let cy = null;
+    let selectedAccountId = null;
+    let selectedLogIndex = null;
+    let demoRunning = false;
+    let demoCancelFlag = false;
+    let resetEpoch = 0;
+    let activeTab = "explain";
+
+    const BANK_COLORS = {
+      "Bank A": "#38bdf8",
+      "Bank B": "#a78bfa",
+      "Bank C": "#34d399",
+      "Bank D": "#fbbf24",
+      "Bank E": "#fb7185",
+      "EXIT": "#f97316",
+    };
+
+    const NODE_POSITIONS = {
+      "V": { x: 80, y: 230 },
+      "M1": { x: 240, y: 230 },
+      "M2": { x: 420, y: 115 },
+      "M3": { x: 420, y: 260 },
+      "S": { x: 420, y: 390 },
+      "M5": { x: 610, y: 70 },
+      "ATM": { x: 610, y: 170 },
+      "M6": { x: 610, y: 270 },
+      "M7": { x: 610, y: 370 },
+    };
+
+    function fmtINR(num) {
+      const n = Number(num || 0);
+      return "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+
+    function setToast(msg, tone = "info") {
+      const el = document.getElementById("status-toast");
+      const tones = {
+        info: "border-slate-800 text-slate-200",
+        success: "border-emerald-600/60 text-emerald-300 bg-emerald-950/30",
+        warn: "border-amber-600/60 text-amber-200 bg-amber-950/30",
+        error: "border-rose-600/60 text-rose-200 bg-rose-950/30",
+      };
+      el.className = "rounded-lg border px-3 py-2 text-xs min-h-[44px] flex items-center " + (tones[tone] || tones.info);
+      el.textContent = msg;
+    }
+
+    async function apiCall(url, method = "GET", body = null) {
+      const opts = { method, headers: { "Content-Type": "application/json" } };
+      if (body !== null) opts.body = JSON.stringify(body);
+      const res = await fetch(url, opts);
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "API error");
+      }
+      return data;
+    }
+
+    function switchTab(tabName) {
+      activeTab = tabName;
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        const isActive = btn.dataset.tab === tabName;
+        btn.className = isActive
+          ? "tab-btn py-3 text-xs md:text-sm font-bold border-b-2 border-cyan-400 text-cyan-300 bg-slate-900/60"
+          : "tab-btn py-3 text-xs md:text-sm font-bold border-b-2 border-transparent text-slate-400 hover:text-slate-200";
+      });
+      document.querySelectorAll(".tab-panel").forEach((p) => {
+        p.classList.toggle("hidden", p.id !== "tab-" + tabName);
+      });
+    }
+
+    // ---- Cytoscape Graph Setup & Animation ----
+    function initCytoscape(state) {
+      const elements = buildGraphElements(state);
+      cy = cytoscape({
+        container: document.getElementById("cy"),
+        elements,
+        layout: { name: "preset" },
+        userZoomingEnabled: true,
+        userPanningEnabled: true,
+        minZoom: 0.55,
+        maxZoom: 1.8,
+        style: [
+          {
+            selector: "node.bank-group",
+            style: {
+              "background-color": "#0b1220",
+              "background-opacity": 0.45,
+              "border-width": 1.5,
+              "border-style": "dashed",
+              "border-color": "data(color)",
+              "label": "data(label)",
+              "color": "data(color)",
+              "font-size": 11,
+              "font-weight": "bold",
+              "text-valign": "top",
+              "text-halign": "center",
+              "text-margin-y": -4,
+              "padding": "16px",
+              "shape": "round-rectangle",
+            },
+          },
+          {
+            selector: "node.account",
+            style: {
+              "width": 74,
+              "height": 74,
+              "background-color": "#0f172a",
+              "border-width": 3,
+              "border-color": "data(bankColor)",
+              "label": "data(label)",
+              "color": "#f8fafc",
+              "font-size": 10,
+              "font-weight": "bold",
+              "text-wrap": "wrap",
+              "text-max-width": "105px",
+              "text-valign": "bottom",
+              "text-halign": "center",
+              "text-margin-y": 6,
+              "text-background-color": "#070b14",
+              "text-background-opacity": 0.85,
+              "text-background-padding": "3px",
+              "text-background-shape": "roundrectangle",
+            },
+          },
+          {
+            selector: "node.account-badge",
+            style: {
+              "width": 44,
+              "height": 44,
+              "shape": "ellipse",
+            },
+          },
+          {
+            selector: "node.held",
+            style: {
+              "border-color": "#ef4444",
+              "border-width": 4.5,
+              "background-color": "#3b0a14",
+            },
+          },
+          {
+            selector: "node.innocent-free",
+            style: {
+              "border-color": "#10b981",
+              "border-width": 4,
+            },
+          },
+          {
+            selector: "node.exit-node",
+            style: {
+              "width": 68,
+              "height": 68,
+              "shape": "diamond",
+              "background-color": "#431407",
+              "border-width": 3,
+              "border-color": "#f59e0b",
+              "label": "data(label)",
+              "color": "#fde68a",
+              "font-size": 10,
+              "font-weight": "bold",
+              "text-wrap": "wrap",
+              "text-valign": "bottom",
+              "text-margin-y": 6,
+              "text-background-color": "#070b14",
+              "text-background-opacity": 0.85,
+              "text-background-padding": "3px",
+            },
+          },
+          {
+            selector: "node.exit-flagged",
+            style: {
+              "background-color": "#7f1d1d",
+              "border-color": "#ef4444",
+              "border-width": 4.5,
+            },
+          },
+          {
+            selector: "edge.payment",
+            style: {
+              "width": 2.5,
+              "line-color": "#334155",
+              "target-arrow-color": "#334155",
+              "target-arrow-shape": "triangle",
+              "curve-style": "bezier",
+              "label": "data(label)",
+              "font-size": 10,
+              "color": "#94a3b8",
+              "text-background-color": "#070b14",
+              "text-background-opacity": 0.88,
+              "text-background-padding": "2px",
+              "text-rotation": "autorotate",
+            },
+          },
+          {
+            selector: "edge.settled",
+            style: {
+              "line-color": "#38bdf8",
+              "target-arrow-color": "#38bdf8",
+              "width": 3.2,
+              "color": "#e2e8f0",
+            },
+          },
+          {
+            selector: "edge.pursued",
+            style: {
+              "line-color": "#f43f5e",
+              "target-arrow-color": "#f43f5e",
+              "width": 4,
+              "color": "#fda4af",
+            },
+          },
+          {
+            selector: "edge.money-flow",
+            style: {
+              "line-color": "#facc15",
+              "target-arrow-color": "#facc15",
+              "width": 6,
+            },
+          },
+          {
+            selector: "node.baton",
+            style: {
+              "width": 20,
+              "height": 20,
+              "background-color": "#22d3ee",
+              "border-width": 3,
+              "border-color": "#ffffff",
+              "z-index": 999,
+            },
+          },
+          {
+            selector: "node.attack-baton",
+            style: {
+              "width": 22,
+              "height": 22,
+              "background-color": "#ef4444",
+              "border-width": 3,
+              "border-color": "#fecaca",
+              "z-index": 999,
+            },
+          },
+          {
+            selector: ":selected",
+            style: {
+              "overlay-color": "#22d3ee",
+              "overlay-opacity": 0.2,
+            },
+          },
+        ],
+      });
+
+      cy.on("tap", "node.account", (evt) => {
+        const accId = evt.target.id();
+        selectedAccountId = accId;
+        switchTab("explain");
+        renderExplainTab(appState);
+      });
+
+      cy.fit(undefined, 48);
+    }
+
+    function buildAccountLabel(acc) {
+      const bal = fmtINR(acc.balance);
+      const held = acc.held_amount || 0;
+      const free = acc.free_balance || 0;
+      if (held > 0) {
+        return `${acc.id} (${acc.bank_id})\n🔒 HELD ${fmtINR(held)}\n✓ FREE ${fmtINR(free)}`;
+      }
+      return `${acc.id} (${acc.bank_id})\nBal ${bal}`;
+    }
+
+    function buildGraphElements(state) {
+      const els = [];
+      const exitLeadSet = new Set((state.exit_leads || []).map((l) => l.exit_target));
+
+      for (const acc of state.accounts) {
+        const classes = ["account"];
+        if (acc.held_amount > 0) classes.push("held");
+        if (acc.is_innocent && acc.held_amount > 0 && acc.free_balance > 0) classes.push("innocent-free");
+        els.push({
+          group: "nodes",
+          data: {
+            id: acc.id,
+            label: buildAccountLabel(acc),
+            bankColor: BANK_COLORS[acc.bank_id] || "#94a3b8",
+          },
+          position: NODE_POSITIONS[acc.id] || { x: 200, y: 200 },
+          classes: classes.join(" "),
+        });
+      }
+
+      for (const ex of state.exit_nodes || []) {
+        const flagged = exitLeadSet.has(ex.id);
+        els.push({
+          group: "nodes",
+          data: {
+            id: ex.id,
+            label: flagged ? `⚠ EXIT LEAD\n${ex.id}` : `${ex.id}\n(Exit)`,
+          },
+          position: NODE_POSITIONS[ex.id] || { x: 610, y: 170 },
+          classes: flagged ? "exit-node exit-flagged" : "exit-node",
+        });
+      }
+
+      const settledIds = new Set((state.settled_transactions || []).map((t) => t.txn_id));
+      const pursuedTxns = new Set();
+      if (state.propagation && state.propagation.hops) {
+        for (const hop of state.propagation.hops) {
+          if (hop.accepted && hop.capsule) pursuedTxns.add(hop.capsule.txn_ref);
+        }
+      }
+      for (const lead of state.exit_leads || []) pursuedTxns.add(lead.txn_ref);
+
+      for (const txn of state.transactions || []) {
+        const classes = ["payment"];
+        if (pursuedTxns.has(txn.txn_id)) classes.push("pursued");
+        else if (settledIds.has(txn.txn_id)) classes.push("settled");
+        els.push({
+          group: "edges",
+          data: {
+            id: txn.txn_id,
+            source: txn.from_account,
+            target: txn.to_account,
+            label: `${fmtINR(txn.amount)} · t=${txn.timestamp}s`,
+          },
+          classes: classes.join(" "),
+        });
+      }
+      return els;
+    }
+
+    function updateGraph(state) {
+      if (!cy) {
+        initCytoscape(state);
+        return;
+      }
+      const exitLeadSet = new Set((state.exit_leads || []).map((l) => l.exit_target));
+      const settledIds = new Set((state.settled_transactions || []).map((t) => t.txn_id));
+      const pursuedTxns = new Set();
+      if (state.propagation && state.propagation.hops) {
+        for (const hop of state.propagation.hops) {
+          if (hop.accepted && hop.capsule) pursuedTxns.add(hop.capsule.txn_ref);
+        }
+      }
+      for (const lead of state.exit_leads || []) pursuedTxns.add(lead.txn_ref);
+
+      for (const acc of state.accounts) {
+        const node = cy.getElementById(acc.id);
+        if (node.length) {
+          node.data("label", buildAccountLabel(acc));
+          node.removeClass("held innocent-free");
+          if (acc.held_amount > 0) node.addClass("held");
+          if (acc.is_innocent && acc.held_amount > 0 && acc.free_balance > 0) node.addClass("innocent-free");
+        }
+      }
+      for (const ex of state.exit_nodes || []) {
+        const node = cy.getElementById(ex.id);
+        if (node.length) {
+          const flagged = exitLeadSet.has(ex.id);
+          node.data("label", flagged ? `⚠ EXIT LEAD\n${ex.id}` : `${ex.id}\n(Exit)`);
+          node.toggleClass("exit-flagged", flagged);
+        }
+      }
+      for (const txn of state.transactions || []) {
+        const edge = cy.getElementById(txn.txn_id);
+        if (edge.length) {
+          edge.removeClass("settled pursued money-flow");
+          if (pursuedTxns.has(txn.txn_id)) edge.addClass("pursued");
+          else if (settledIds.has(txn.txn_id)) edge.addClass("settled");
+        }
+      }
+    }
+
+    function sleep(ms) {
+      return new Promise((r) => setTimeout(r, ms));
+    }
+
+    async function animateBaton(sourceId, targetId, durationMs = 450, className = "baton") {
+      if (!cy) return;
+      const src = cy.getElementById(sourceId);
+      const tgt = cy.getElementById(targetId);
+      if (!src.length || !tgt.length) return;
+      const p1 = src.position();
+      const p2 = tgt.position();
+      const batonId = "baton-" + Math.random().toString(36).slice(2, 8);
+      cy.add({
+        group: "nodes",
+        data: { id: batonId },
+        position: { x: p1.x, y: p1.y },
+        classes: className,
+      });
+      const baton = cy.getElementById(batonId);
+      await baton.animation({ position: { x: p2.x, y: p2.y } }, { duration: durationMs }).play().promise();
+      cy.remove(baton);
+    }
+
+    async function animateScamFlow(state) {
+      const epoch = resetEpoch;
+      for (const txn of state.transactions || []) {
+        if (epoch !== resetEpoch) return;
+        const edge = cy.getElementById(txn.txn_id);
+        if (edge.length) edge.addClass("money-flow");
+        await animateBaton(txn.from_account, txn.to_account, 260, "baton");
+        if (epoch !== resetEpoch) return;
+        if (edge.length) {
+          edge.removeClass("money-flow");
+          edge.addClass("settled");
+        }
+      }
+    }
+
+    async function animatePursuitHops(state) {
+      if (!state.propagation || !state.propagation.hops) return;
+      const epoch = resetEpoch;
+      const hpTimer = document.getElementById("race-hp-timer");
+      const hpPct = document.getElementById("race-hp-pct");
+      const stolenTotal = state.metrics.stolen_total || 500000;
+      let runningHeld = 0;
+
+      for (const hop of state.propagation.hops) {
+        if (epoch !== resetEpoch) return;
+        const cap = hop.capsule;
+        const txn = (state.transactions || []).find((t) => t.txn_id === cap.txn_ref);
+        if (txn) {
+          await animateBaton(txn.from_account, txn.to_account, 420, "baton");
+          if (epoch !== resetEpoch) return;
+          const edge = cy.getElementById(txn.txn_id);
+          if (edge.length) edge.addClass("pursued");
+        }
+        if (hop.lien) {
+          runningHeld += hop.lien.amount;
+          const pct = Math.min(100, (runningHeld / stolenTotal) * 100).toFixed(1);
+          hpTimer.textContent = `${hop.depth} second${hop.depth > 1 ? "s" : ""}`;
+          hpPct.textContent = `${pct}%`;
+        }
+        if (hop.exit_leads && hop.exit_leads.length) {
+          for (const lead of hop.exit_leads) {
+            if (epoch !== resetEpoch) return;
+            await animateBaton(lead.from_account, lead.exit_target, 320, "attack-baton");
+          }
+        }
+      }
+    }
+
+    // ---- Rendering Panels ----
+    function renderAll(state) {
+      appState = state;
+      updateGraph(state);
+
+      // Clock & Rule Toggle
+      document.getElementById("sim-clock").textContent = `t = ${state.sim_time}s`;
+      const isHaircut = state.taint_rule === "HAIRCUT";
+      document.getElementById("btn-rule-haircut").className = isHaircut
+        ? "py-1.5 px-2 rounded text-xs font-bold border bg-cyan-600 border-cyan-400 text-white"
+        : "py-1.5 px-2 rounded text-xs font-bold border bg-slate-900 border-slate-700 text-slate-400 hover:text-white";
+      document.getElementById("btn-rule-fifo").className = !isHaircut
+        ? "py-1.5 px-2 rounded text-xs font-bold border bg-cyan-600 border-cyan-400 text-white"
+        : "py-1.5 px-2 rounded text-xs font-bold border bg-slate-900 border-slate-700 text-slate-400 hover:text-white";
+
+      // Race Panel
+      if (state.baseline) {
+        document.getElementById("race-manual-timer").textContent = `simulated ${state.baseline.duration_label}`;
+        document.getElementById("race-manual-pct").textContent = `${state.baseline.funds_held_pct}%`;
+      } else {
+        document.getElementById("race-manual-timer").textContent = "simulated —";
+        document.getElementById("race-manual-pct").textContent = "—%";
+      }
+
+      if (state.reported) {
+        document.getElementById("race-hp-timer").textContent = `${state.metrics.report_to_final_hold_seconds} seconds`;
+        document.getElementById("race-hp-pct").textContent = `${state.metrics.stolen_held_pct}%`;
+      } else {
+        document.getElementById("race-hp-timer").textContent = "0 seconds";
+        document.getElementById("race-hp-pct").textContent = "0%";
+      }
+
+      // Metrics Cards
+      document.getElementById("metric-time").textContent = state.reported ? state.metrics.report_to_final_hold_label : "—";
+      document.getElementById("metric-time-sub").textContent = state.baseline
+        ? `vs ${state.baseline.duration_label} manual`
+        : "vs 60m/hop manual";
+      document.getElementById("metric-stolen-pct").textContent = `${Number(state.metrics.stolen_held_pct).toFixed(1)}%`;
+      document.getElementById("metric-stolen-amt").textContent = `${fmtINR(state.metrics.stolen_held)} / ${fmtINR(state.metrics.stolen_total)}`;
+      document.getElementById("metric-innocent").textContent = fmtINR(state.metrics.innocent_held_hotpursuit);
+      document.getElementById("metric-innocent-sub").textContent = state.baseline
+        ? `Baseline blanket freeze: ${fmtINR(state.baseline.innocent_funds_held)}`
+        : "Baseline blanket freeze: —";
+      document.getElementById("metric-exits").textContent = String(state.metrics.exit_points_flagged);
+      document.getElementById("metric-capsules").innerHTML =
+        `<span class="text-emerald-400">${state.metrics.capsules_verified}</span> / <span class="text-rose-400">${state.metrics.capsules_rejected}</span>`;
+      document.getElementById("metric-rule-label").textContent = `Rule: ${state.taint_rule}`;
+
+      // Footer PQC Badge
+      const pqcEl = document.getElementById("footer-pqc-badge");
+      pqcEl.textContent = state.pqc_status_text;
+      if (state.pqc_available) {
+        pqcEl.className = "px-2.5 py-1 rounded-md bg-emerald-950/60 border border-emerald-700/60 text-emerald-300 font-mono";
+      } else {
+        pqcEl.className = "px-2.5 py-1 rounded-md bg-amber-950/50 border border-amber-700/50 text-amber-300 font-mono";
+      }
+
+      renderExplainTab(state);
+      renderLogTab(state);
+      renderSecurityTab(state);
+    }
+
+    function renderExplainTab(state) {
+      const container = document.getElementById("explain-content");
+      const explanations = state.explanations || [];
+
+      if (!explanations.length) {
+        container.innerHTML = `
+          <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-4 text-sm text-slate-400">
+            Run <b>1. Run Scam</b> and <b>2. Victim Reports Fraud</b>, then click any account node on the graph to inspect the deterministic taint rule, lots, formula, and capsule chain.
+          </div>`;
+      } else {
+        // Default to selected account or S (to highlight partial taint) or first held account
+        let activeExp = explanations.find((e) => e.account_id === selectedAccountId);
+        if (!activeExp) {
+          activeExp = explanations.find((e) => e.account_id === "S") || explanations[0];
+          selectedAccountId = activeExp.account_id;
+        }
+
+        const pillsHtml = explanations
+          .map((e) => {
+            const active = e.account_id === activeExp.account_id;
+            return `<button onclick="selectExplainAccount('${e.account_id}')" class="px-2.5 py-1 rounded text-xs font-bold border transition ${
+              active
+                ? "bg-cyan-600 border-cyan-400 text-white"
+                : "bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-500"
+            }">${e.account_id} (${fmtINR(e.held_amount)})</button>`;
+          })
+          .join("");
+
+        const lotsHtml = (activeExp.inputs.initial_lots || [])
+          .map(
+            (l) => `<div class="flex justify-between text-[11px] font-mono bg-slate-900 px-2 py-1 rounded border border-slate-800">
+              <span>${l.lot_id} (t=${l.timestamp}s · ${l.source_txn})</span>
+              <span>Amt: ${fmtINR(l.amount)} | <span class="text-rose-300">Taint: ${fmtINR(l.tainted_amount)}</span></span>
+            </div>`
+          )
+          .join("");
+
+        container.innerHTML = `
+          <div class="flex flex-wrap gap-1.5">${pillsHtml}</div>
+          <div class="rounded-lg border border-slate-700 bg-slate-950/85 p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <div class="text-sm font-extrabold text-white">${activeExp.account_id} · ${activeExp.bank_id}</div>
+              <span class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-xs font-bold">${activeExp.rule}</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="rounded bg-slate-900 p-2 border border-slate-800">
+                <div class="text-slate-400">Held (Tainted Only)</div>
+                <div class="text-base font-extrabold text-rose-400 font-mono">${fmtINR(activeExp.held_amount)}</div>
+              </div>
+              <div class="rounded bg-slate-900 p-2 border border-slate-800">
+                <div class="text-slate-400">Free (Clean Untainted)</div>
+                <div class="text-base font-extrabold text-emerald-400 font-mono">${fmtINR(activeExp.untainted_free)}</div>
+              </div>
+            </div>
+
+            <div>
+              <div class="text-[11px] uppercase tracking-wider text-slate-400 font-bold mb-1">Formula &amp; Inputs</div>
+              <div class="text-xs font-mono text-amber-200 bg-slate-900 p-2.5 rounded border border-slate-800 leading-relaxed">
+                ${activeExp.formula}
+              </div>
+            </div>
+
+            <div>
+              <div class="text-[11px] uppercase tracking-wider text-slate-400 font-bold mb-1">Account Lots</div>
+              <div class="space-y-1">${lotsHtml}</div>
+            </div>
+
+            <div class="text-[11px] font-mono text-slate-400 pt-1 border-t border-slate-800">
+              <div><b>Conservation:</b> held (${fmtINR(activeExp.held_amount)}) + forwarded (${fmtINR(activeExp.forwarded_taint)}) + exited (${fmtINR(activeExp.exited_taint)}) = <span class="text-cyan-300">${fmtINR(activeExp.tainted_in)}</span></div>
+              <div class="mt-1"><b>Capsule Chain:</b> ${activeExp.capsule_chain.join(" → ")}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      // Suggestions sub-panel
+      const sugBox = document.getElementById("suggestions-list");
+      const sugs = (state.suggestions && state.suggestions.suggestions) || [];
+      if (!sugs.length) {
+        sugBox.innerHTML = `<div class="text-slate-500">Run scenario to compute heuristic analyst leads.</div>`;
+      } else {
+        sugBox.innerHTML = sugs
+          .map(
+            (s) => `<div class="flex items-center justify-between bg-slate-950/70 px-2.5 py-1.5 rounded border border-slate-800">
+              <div><span class="font-bold text-indigo-200">${s.account_id}</span> <span class="text-slate-400">(${s.bank_id})</span> — ${s.reason}</div>
+              <span class="font-mono text-indigo-300 font-bold ml-2">${(s.score * 100).toFixed(0)}%</span>
+            </div>`
+          )
+          .join("");
+      }
+    }
+
+    window.selectExplainAccount = function (accId) {
+      selectedAccountId = accId;
+      renderExplainTab(appState);
+    };
+
+    function renderLogTab(state) {
+      const log = state.merkle_log || { entries: [], committed_root: null };
+      document.getElementById("merkle-count").textContent = `${log.entries.length} events`;
+      document.getElementById("merkle-root").textContent = log.committed_root || "(empty log)";
+
+      const eventsEl = document.getElementById("merkle-events");
+      const tamperedSet = new Set(log.tampered_indices || []);
+      const items = [...(log.entries || [])].reverse();
+
+      eventsEl.innerHTML = items
+        .map((e) => {
+          const isTampered = tamperedSet.has(e.index);
+          const isReject = e.event_type === "CAPSULE_REJECTED";
+          const isExit = e.event_type === "EXIT_LEAD";
+          const isHold = e.event_type === "HOLD_PLACED";
+          let badgeColor = "bg-slate-800 text-slate-300";
+          if (isReject) badgeColor = "bg-rose-900/80 text-rose-200";
+          else if (isExit) badgeColor = "bg-amber-900/80 text-amber-200";
+          else if (isHold) badgeColor = "bg-cyan-900/80 text-cyan-200";
+          else if (e.event_type === "CAPSULE_VERIFIED") badgeColor = "bg-emerald-900/80 text-emerald-200";
+
+          return `<button onclick="verifyLogIndex(${e.index})" class="w-full text-left rounded-lg border ${
+            isTampered ? "border-rose-500 bg-rose-950/30" : selectedLogIndex === e.index ? "border-cyan-500 bg-slate-900" : "border-slate-800 bg-slate-950/75 hover:border-slate-600"
+          } p-2.5 transition">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${badgeColor}">${e.event_type}</span>
+              <span class="text-[11px] font-mono text-slate-400">#${e.index} · ${e.actor} · t=${e.timestamp}s</span>
+            </div>
+            <div class="text-xs text-slate-200 leading-snug">${e.summary}</div>
+          </button>`;
+        })
+        .join("");
+    }
+
+    window.verifyLogIndex = async function (idx) {
+      selectedLogIndex = idx;
+      try {
+        const res = await apiCall(`/api/log/verify/${idx}`);
+        renderVerificationBox(res);
+        renderLogTab(appState);
+      } catch (err) {
+        setToast(err.message, "error");
+      }
+    };
+
+    function renderVerificationBox(res) {
+      const box = document.getElementById("merkle-verify-box");
+      box.classList.remove("hidden");
+      document.getElementById("verify-entry-idx").textContent = String(res.index);
+      const badge = document.getElementById("verify-badge");
+      if (res.verified) {
+        badge.textContent = "VERIFIED";
+        badge.className = "px-2.5 py-0.5 rounded text-xs font-black bg-emerald-600 text-white";
+        box.className = "rounded-lg border border-emerald-600/60 bg-emerald-950/20 p-3";
+      } else {
+        badge.textContent = "FAILED";
+        badge.className = "px-2.5 py-0.5 rounded text-xs font-black bg-rose-600 text-white";
+        box.className = "rounded-lg border border-rose-600/80 bg-rose-950/30 p-3";
+      }
+      document.getElementById("verify-details").innerHTML = `
+        <div><b>Status:</b> ${res.reason}</div>
+        <div><b>Leaf hash:</b> ${res.leaf_hash}</div>
+        <div><b>Computed root:</b> ${res.computed_root}</div>
+        <div><b>Committed root:</b> ${res.committed_root}</div>
+        <div><b>Proof siblings:</b> ${res.proof.length}</div>
+      `;
+    }
+
+    function renderSecurityTab(state) {
+      const rateGrid = document.getElementById("rate-limits-grid");
+      rateGrid.innerHTML = (state.banks || [])
+        .map((b) => {
+          const exceeded = b.rate_limit_used > b.rate_limit_max;
+          return `<div class="rounded p-1.5 border ${
+            exceeded ? "border-rose-500 bg-rose-950/50 text-rose-200" : "border-slate-800 bg-slate-900 text-slate-200"
+          }">
+            <div class="text-[10px] font-bold">${b.bank_id}</div>
+            <div class="text-xs font-mono font-extrabold">${b.rate_limit_used}/${b.rate_limit_max}</div>
+          </div>`;
+        })
+        .join("");
+
+      const reportsEl = document.getElementById("security-reports");
+      const reports = state.security_reports || [];
+      if (!reports.length) {
+        reportsEl.innerHTML = `<div class="text-xs text-slate-500">No capsules processed yet.</div>`;
+      } else {
+        reportsEl.innerHTML = reports
+          .map((r) => {
+            const checksHtml = (r.checks || [])
+              .map(
+                (c) => `<div class="flex items-start justify-between gap-2 text-[11px]">
+                  <span class="${c.passed ? "text-emerald-300" : "text-rose-300 font-bold"}">${c.passed ? "✓" : "✗"} ${c.name}</span>
+                  <span class="text-slate-400 text-right">${c.reason}</span>
+                </div>`
+              )
+              .join("");
+            return `<div class="rounded-lg border ${
+              r.accepted ? "border-emerald-700/50 bg-emerald-950/15" : "border-rose-600/80 bg-rose-950/30"
+            } p-2.5 space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="text-xs font-bold text-white">${r.issuer_bank} → ${r.target_bank}/${r.target_account} (${fmtINR(r.tainted_amount)})</div>
+                <span class="px-2 py-0.5 rounded text-[10px] font-black ${
+                  r.accepted ? "bg-emerald-600 text-white" : "bg-rose-600 text-white"
+                }">${r.accepted ? "ACCEPTED" : "REJECTED"}</span>
+              </div>
+              <div class="text-[11px] font-mono text-slate-400">Capsule ${r.capsule_id} · Rate limit: ${r.rate_limit_used}/${r.rate_limit_max}</div>
+              <div class="space-y-0.5 pt-1 border-t border-slate-800/80">${checksHtml}</div>
+            </div>`;
+          })
+          .join("");
+      }
+
+      const tmEl = document.getElementById("threat-model-table");
+      tmEl.innerHTML = (state.threat_model || [])
+        .map(
+          (row) => `<div class="rounded border border-slate-800 bg-slate-950/70 p-2 text-[11px]">
+            <div class="font-bold text-amber-300">${row.threat}</div>
+            <div class="text-slate-400"><b>Vector:</b> ${row.attack_vector}</div>
+            <div class="text-slate-300"><b>Control:</b> ${row.control}</div>
+          </div>`
+        )
+        .join("");
+    }
+
+    // ---- Actions ----
+    async function handleRunScam() {
+      setToast("Simulating Digital Arrest Scam layering across 5 banks...", "info");
+      const state = await apiCall("/api/run-scam", "POST");
+      renderAll(state);
+      await animateScamFlow(state);
+      setToast("Scam layering complete (t=0..110s): ₹5,00,000 split across M1, M2, M3, S, M5, M6, M7 & ATM.", "warn");
+    }
+
+    async function handleReportFraud() {
+      setToast("Victim V reporting to 1930/I4C... issuing signed Taint Capsules!", "info");
+      const state = await apiCall("/api/report-fraud", "POST");
+      renderAll(state);
+      await animatePursuitHops(state);
+      setToast(
+        `HOTPURSUIT complete in ${state.metrics.report_to_final_hold_seconds}s: held ${state.metrics.stolen_held_pct}% (${fmtINR(state.metrics.stolen_held)}), ₹0 innocent funds frozen!`,
+        "success"
+      );
+    }
+
+    async function handleSetRule(rule) {
+      const state = await apiCall("/api/set-rule", "POST", { rule });
+      renderAll(state);
+      setToast(`Switched deterministic taint rule to ${rule}.`, "info");
+    }
+
+    async function handleRunBaseline() {
+      const hopDelay = parseInt(document.getElementById("input-hop-delay").value || "60", 10);
+      setToast(`Simulating legacy manual relay (${hopDelay}m/hop)...`, "info");
+      const state = await apiCall("/api/run-baseline", "POST", {
+        per_hop_delay_minutes: hopDelay,
+        intake_delay_minutes: 12,
+      });
+      renderAll(state);
+      setToast(
+        `Manual baseline finished in simulated ${state.baseline.duration_label}: held only ${state.baseline.funds_held_pct}% (and froze ${fmtINR(state.baseline.innocent_funds_held)} innocent money).`,
+        "warn"
+      );
+    }
+
+    async function handleAttack(endpoint, label) {
+      try {
+        const res = await apiCall(endpoint, "POST");
+        renderAll(res.state);
+        switchTab("security");
+        const reason = res.result?.verification?.failure_reason || "Rejected by verification rules";
+        await animateBaton("M3", "S", 380, "attack-baton");
+        setToast(`${label} REJECTED: ${reason}`, "error");
+      } catch (err) {
+        setToast(err.message, "warn");
+      }
+    }
+
+    async function handleReset() {
+      resetEpoch += 1;
+      demoCancelFlag = true;
+      demoRunning = false;
+      document.getElementById("demo-banner").classList.add("hidden");
+      selectedAccountId = null;
+      selectedLogIndex = null;
+      document.getElementById("merkle-verify-box").classList.add("hidden");
+      const state = await apiCall("/api/reset", "POST", {});
+      renderAll(state);
+      setToast("Simulation reset to initial state.", "info");
+    }
+
+    // ---- Hands-Free Demo Mode (~2.5 minutes = ~150s total paced storytelling) ----
+    async function runDemoMode() {
+      if (demoRunning) return;
+      await handleReset();
+      demoRunning = true;
+      demoCancelFlag = false;
+
+      const banner = document.getElementById("demo-banner");
+      const bannerText = document.getElementById("demo-banner-text");
+      const timerText = document.getElementById("demo-timer-text");
+      banner.classList.remove("hidden");
+
+      const steps = [
+        { msg: "Step 1/9: Victim V transfers ₹5,00,000; scammers layer across 5 banks in 110s...", waitMs: 14000, fn: handleRunScam },
+        { msg: "Step 2/9: Victim reports to 1930/I4C. HOTPURSUIT propagates signed Taint Capsules...", waitMs: 18000, fn: handleReportFraud },
+        { msg: "Step 3/9: Inspecting Shopkeeper S — only tainted share held, clean money stays free!", waitMs: 18000, fn: async () => { selectedAccountId = "S"; switchTab("explain"); renderExplainTab(appState); } },
+        { msg: "Step 4/9: Running Manual Relay Baseline (60m/hop) for the live Race comparison...", waitMs: 16000, fn: handleRunBaseline },
+        { msg: "Step 5/9: Switching deterministic rule to FIFO to compare lot attribution...", waitMs: 16000, fn: async () => { await handleSetRule("FIFO"); selectedAccountId = "S"; switchTab("explain"); renderExplainTab(appState); } },
+        { msg: "Step 6/9: Restoring HAIRCUT mode and launching Attack 1 — Rogue Bank D forgery...", waitMs: 18000, fn: async () => { await handleSetRule("HAIRCUT"); await handleAttack("/api/attack/rogue-bank", "Rogue Bank"); } },
+        { msg: "Step 7/9: Launching Attack 2 (Replay) & Attack 3 (Payload Tamper)...", waitMs: 18000, fn: async () => { await handleAttack("/api/attack/replay", "Replay"); await sleep(1200); await handleAttack("/api/attack/tamper", "Tamper"); } },
+        { msg: "Step 8/9: Launching Attack 4 — Expired capsule rejected by TTL check...", waitMs: 14000, fn: async () => { await handleAttack("/api/attack/expired", "Expired"); } },
+        { msg: "Step 9/9: Verifying SHA-256 Merkle inclusion proof & demonstrating tamper detection...", waitMs: 16000, fn: async () => {
+          switchTab("log");
+          const entries = appState?.merkle_log?.entries || [];
+          const idx = entries.length > 1 ? 1 : 0;
+          await window.verifyLogIndex(idx);
+          await sleep(6000);
+          if (!demoCancelFlag) {
+            const res = await apiCall(`/api/log/tamper/${idx}`, "POST");
+            appState.merkle_log = res.merkle_log;
+            renderLogTab(appState);
+            renderVerificationBox(res.verification);
+            setToast("Demo complete! Merkle tamper detected immediately (VERIFIED → FAILED).", "success");
+          }
+        }},
+      ];
+
+      const totalStart = Date.now();
+      for (const step of steps) {
+        if (demoCancelFlag) break;
+        bannerText.textContent = step.msg;
+        await step.fn();
+        const deadline = Date.now() + step.waitMs;
+        while (Date.now() < deadline && !demoCancelFlag) {
+          const elapsed = Math.floor((Date.now() - totalStart) / 1000);
+          timerText.textContent = `Elapsed: ${elapsed}s / ~150s`;
+          await sleep(500);
+        }
+      }
+
+      demoRunning = false;
+      if (!demoCancelFlag) {
+        bannerText.textContent = "Demo Mode finished! Click Reset to run again.";
+      }
+    }
+
+    // ---- Event Wiring ----
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById("btn-run-scam").addEventListener("click", handleRunScam);
+    document.getElementById("btn-report-fraud").addEventListener("click", handleReportFraud);
+    document.getElementById("btn-rule-haircut").addEventListener("click", () => handleSetRule("HAIRCUT"));
+    document.getElementById("btn-rule-fifo").addEventListener("click", () => handleSetRule("FIFO"));
+    document.getElementById("btn-run-baseline").addEventListener("click", handleRunBaseline);
+    document.getElementById("btn-attack-rogue").addEventListener("click", () => handleAttack("/api/attack/rogue-bank", "Rogue Bank"));
+    document.getElementById("btn-attack-replay").addEventListener("click", () => handleAttack("/api/attack/replay", "Replay"));
+    document.getElementById("btn-attack-tamper").addEventListener("click", () => handleAttack("/api/attack/tamper", "Tamper"));
+    document.getElementById("btn-attack-expired").addEventListener("click", () => handleAttack("/api/attack/expired", "Expired"));
+    document.getElementById("btn-reset").addEventListener("click", handleReset);
+    document.getElementById("btn-demo-mode").addEventListener("click", runDemoMode);
+    document.getElementById("btn-stop-demo").addEventListener("click", () => {
+      demoCancelFlag = true;
+      demoRunning = false;
+      document.getElementById("demo-banner").classList.add("hidden");
+      setToast("Demo Mode stopped.", "info");
+    });
+
+    document.getElementById("btn-reverify-entry").addEventListener("click", async () => {
+      if (selectedLogIndex === null) return;
+      await window.verifyLogIndex(selectedLogIndex);
+    });
+
+    document.getElementById("btn-tamper-entry").addEventListener("click", async () => {
+      if (selectedLogIndex === null) return;
+      const res = await apiCall(`/api/log/tamper/${selectedLogIndex}`, "POST");
+      appState.merkle_log = res.merkle_log;
+      renderLogTab(appState);
+      renderVerificationBox(res.verification);
+      setToast(`Log entry #${selectedLogIndex} tampered — Merkle verification FAILED!`, "error");
+    });
+
+    document.getElementById("btn-precheck").addEventListener("click", async () => {
+      const account_id = document.getElementById("precheck-select").value;
+      const res = await apiCall("/api/precheck", "POST", { account_id });
+      const box = document.getElementById("precheck-result");
+      box.classList.remove("hidden");
+      box.textContent = `Hash ${res.query_hash} → ${res.flagged_bank_count} bank(s) currently hold a taint lien (count only).`;
+    });
+
+    // ---- Boot ----
+    (async () => {
+      try {
+        const state = await apiCall("/api/state");
+        renderAll(state);
+      } catch (err) {
+        setToast("Failed to load initial state: " + err.message, "error");
+      }
+    })();
+  </script>
+</body>
+</html>
